@@ -1,0 +1,7 @@
+---
+
+# host_vars/ymafaman-a.yml
+domain_name: ymafaman-a.42.fr
+title: ymafaman-a
+
+...

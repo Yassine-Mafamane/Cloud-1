@@ -1,0 +1,11 @@
+---
+# Bootstrap the server before the deploy user exists.
+
+- name: Bootstrap Cloud-1 servers
+  hosts: all
+  remote_user: "{{ bootstrap_user }}"
+  become: true
+  roles:
+    - role: base
+
+...

@@ -1,0 +1,29 @@
+---
+# Completely reset the Cloud-1 application state.
+
+- name: Reset Cloud-1 application
+  hosts: all
+  remote_user: "{{ deploy_user }}"
+  become: true
+
+  tasks:
+    - name: Remove Compose containers, networks, volumes and images
+      community.docker.docker_compose_v2:
+        project_src: "/app/srcs"
+        env_files:
+          - "../secrets/.env"
+        state: absent
+        remove_volumes: true
+        remove_images: all
+
+    - name: Remove persistent application data
+      ansible.builtin.file:
+        path: "{{ base_data_dir }}"
+        state: absent
+
+    - name: Remove Docker build cache
+      community.docker.docker_prune:
+        builder_cache: true
+        builder_cache_all: true
+
+...

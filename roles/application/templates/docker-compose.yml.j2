@@ -1,0 +1,181 @@
+name: inception
+
+configs:
+  nginx_config:
+    file: ./requirements/nginx/conf/nginx.conf
+  {{ domain_name }}:
+    file: ./requirements/nginx/conf/ymafaman.conf
+  vault_config:
+    file: ./requirements/bonus/Vault/Configs/server-config.hcl
+
+volumes:
+    wp-volume:
+      driver_opts:
+        type: none
+        o: bind
+        device: "{{ base_data_dir }}/wordpress/"
+    db-volume:
+      driver_opts:
+        type: none
+        o: bind
+        device: "{{ base_data_dir }}/db/"
+    vault-volume:
+      driver_opts:
+        type: none
+        o: bind
+        device: "{{ base_data_dir }}/vault-data/"
+    vault-logs:
+      driver_opts:
+        type: none
+        o: bind
+        device: "{{ base_data_dir }}/vault-logs/"
+    vault-creds:
+      driver_opts:
+        type: none
+        o: bind
+        device: "{{ base_data_dir }}/vault-creds/"
+    vault-nginx-creds:
+      driver_opts:
+        type: none
+        o: bind
+        device: "{{ base_data_dir }}/vault-creds/nginx/"
+    vault-wp-creds:
+      driver_opts:
+        type: none
+        o: bind
+        device: "{{ base_data_dir }}/vault-creds/wordpress/"
+
+networks:
+  global:
+    driver: bridge
+    attachable: false
+
+services:
+  nginx:
+    build: ./requirements/nginx
+    image:  inception_nginx:ymafaman
+    hostname: webserv
+    environment:
+      - VAULT_SERVER_NAME=${VAULT_SERVER_NAME:-vault-server}
+      - VAULT_PORT=${VAULT_PORT:-8200}
+    ports:
+      - 443:443
+    configs:
+      - source: nginx_config
+        target: /etc/nginx/nginx.conf
+        mode: 0444
+      - source: {{ domain_name }}
+        target: /etc/nginx/http.d/ymafaman.conf
+        mode: 0444
+    volumes:
+      - wp-volume:/var/www/html
+      - vault-nginx-creds:/var/vault-creds
+    depends_on:
+      - wordpress
+    networks:
+      - global
+    restart: on-failure
+
+  wordpress:
+    build: ./requirements/wordpress
+    image:  inception_wordpress:ymafaman
+    hostname: wordpress
+    environment:
+      - DB_NAME=${DB_NAME:?}
+      - VAULT_SERVER_NAME=${VAULT_SERVER_NAME:-vault-server}
+      - VAULT_PORT=${VAULT_PORT:-8200}
+    expose:
+      - 9000
+    volumes:
+      - wp-volume:/var/www/html
+      - vault-wp-creds:/var/vault-creds
+    networks:
+      - global
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      vault-boostraper:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    restart: on-failure
+
+  mariadb:
+    build: ./requirements/mariadb
+    image:  inception_mariadb:ymafaman
+    hostname: mariadb
+    environment:
+      - MARIADB_ROOT_PW=${MARIADB_ROOT_PW:?}
+      - DB_NAME=${DB_NAME:?}
+    expose:
+      - 3306
+    volumes:
+      - db-volume:/var/lib/mysql
+    networks:
+      - global
+    restart: on-failure
+    healthcheck:
+      test: ["CMD", "mariadb-admin", "ping", "-h", "localhost"]
+      interval: 5s
+      retries: 5
+      start_period: 15s
+      start_interval: 2s
+
+  vault-server:
+    build:  ./requirements/bonus/Vault
+    image:  inception_vault-server:ymafaman
+    hostname: vault-server
+    expose:
+      - 8200
+    volumes:
+      - vault-volume:/var/lib/vault/data
+      - vault-logs:/var/lib/vault-logs/
+    configs:
+      - source: vault_config
+        target: /etc/vault.d/server-config.hcl
+        mode: 0444
+    networks:
+      - global
+    restart: on-failure
+    depends_on:
+      mariadb:
+        condition: service_healthy
+
+  vault-boostraper:
+    build: ./requirements/bonus/Vault-Bootstraper
+    image:  inception_vault-bootstraper:ymafaman
+    environment:
+      - MARIADB_ROOT_PW=${MARIADB_ROOT_PW:?}
+      - DB_NAME=${DB_NAME:?}
+      - VAULT_SERVER_NAME=${VAULT_SERVER_NAME:-vault-server}
+      - VAULT_PORT=${VAULT_PORT:-8200}
+      - VAULT_ADDR=http://${VAULT_SERVER_NAME:-vault-server}:${VAULT_PORT:-8200}
+      - USERPASS_USER_NAME=${USERPASS_USER_NAME:?}
+      - USERPASS_PASSWORD=${USERPASS_PASSWORD:?}
+      - WP_ADMIN_USERNAME=${WP_ADMIN_USERNAME:?}
+      - WP_ADMIN_EMAIL=${WP_ADMIN_EMAIL:?}
+      - WP_AUTHOR_USERNAME=${WP_AUTHOR_USERNAME:?}
+      - WP_AUTHOR_EMAIL=${WP_AUTHOR_EMAIL:?}
+    volumes:
+      - vault-creds:/var/vault-creds
+    networks:
+      - global
+    restart: on-failure
+    healthcheck:
+      test:
+        ["CMD-SHELL", "test -f /tmp/bootstrap-ready && vault status >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      - vault-server
+
+  redis:
+    build: ./requirements/bonus/redis
+    image:  inception_redis:ymafaman
+    hostname: redis
+    expose:
+      - 6379
+    networks:
+      - global
+    restart: on-failure

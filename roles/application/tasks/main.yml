@@ -1,0 +1,78 @@
+---
+# Set up the application on the server.
+
+- name: Copy the application to the server
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../application/"
+    dest: "/app"
+    decrypt: false
+
+- name: Deploy Nginx configuration
+  ansible.builtin.template:
+    src: ymafaman.conf.j2
+    dest: "/app/srcs/requirements/nginx/conf/ymafaman.conf"
+    mode: '0644'
+
+- name: Deploy Nginx init script
+  ansible.builtin.template:
+    src: init-nginx.sh.j2
+    dest: "/app/srcs/requirements/nginx/tools/init-nginx.sh"
+    mode: '0755'
+
+- name: Deploy Wordpress config script
+  ansible.builtin.template:
+    src: configure-wp.sh.j2
+    dest: "/app/srcs/requirements/wordpress/tools/configure-wp.sh"
+    mode: '0755'
+
+- name: Deploy Docker Compose configuration
+  ansible.builtin.template:
+    src: docker-compose.yml.j2
+    dest: "/app/srcs/docker-compose.yml"
+    mode: '0644'
+
+- name: Deploy Vault bootstrap script
+  ansible.builtin.template:
+    src: init-vault.sh.j2
+    dest: "/app/srcs/requirements/bonus/Vault-Bootstraper/tools/init-vault.sh"
+    mode: '0755'
+    variable_start_string: '[[['
+    variable_end_string: ']]]'
+
+- name: Deploy application environment file
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../application/secrets/.env.vault"
+    dest: "/app/secrets/.env"
+    mode: '0600'
+  diff: false
+
+- name: Create the volumes directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: '0755'
+  loop:
+    - "{{ base_data_dir }}/wordpress"
+    - "{{ base_data_dir }}/vault-data"
+    - "{{ base_data_dir }}/vault-logs"
+    - "{{ base_data_dir }}/vault-creds/nginx"
+    - "{{ base_data_dir }}/vault-creds/wordpress"
+  
+# Create the MariaDB data directory separately because MariaDB manages its ownership and permissions.
+- name: Create MariaDB data directory
+  ansible.builtin.file:
+    path: "{{ base_data_dir }}/db"
+    state: directory
+
+- name: Run compose file
+  community.docker.docker_compose_v2:
+    project_src: "/app/srcs"
+    env_files: 
+      - "../secrets/.env"
+  register: compose_result
+
+- name: Show Compose changes
+  ansible.builtin.debug:
+    var: compose_result.actions
+
+...

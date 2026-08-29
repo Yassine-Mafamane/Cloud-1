@@ -1,0 +1,34 @@
+---
+# Bootstrap a fresh server for Ansible.
+
+- name: Update the package cache
+  ansible.builtin.apt:
+    update_cache: true
+
+- name: Create deploy user
+  ansible.builtin.user:
+    name: "{{ deploy_user }}"
+    groups:
+      - sudo
+    append: true
+
+# authorized_key module manages the user's .ssh directory and authorized_keys file by default.
+# As a result there is no need to create the .ssh directory.
+- name: Add Ansible SSH key for deploy user
+  ansible.posix.authorized_key:
+    comment: cloud1-ansible-deploy
+    user: "{{ deploy_user }}"
+    key: "{{ lookup('file', cloud1_ssh_public_key) }}"
+    state: present
+    exclusive: true
+
+- name: Allow deploy to use sudo without an interactive password
+  ansible.builtin.copy:
+    content: "{{ deploy_user }} ALL=(ALL:ALL) NOPASSWD: ALL\n"
+    dest: "/etc/sudoers.d/{{ deploy_user }}"
+    owner: root
+    group: root
+    mode: '0440'
+    validate: /usr/sbin/visudo -csf %s
+
+...

@@ -1,0 +1,6 @@
+---
+cloud1_compose_service_name: cloud1-compose
+cloud1_compose_project_dir: /app/srcs
+cloud1_compose_env_file: /app/secrets/.env
+
+...

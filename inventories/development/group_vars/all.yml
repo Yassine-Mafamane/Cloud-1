@@ -1,0 +1,19 @@
+---
+
+ansible_port: 22
+
+cloud1_ssh_public_key: "{{ lookup('env', 'HOME') }}/.ssh/cloud1.pub"
+ansible_private_key_file: "{{ lookup('env', 'HOME') }}/.ssh/cloud1"
+
+bootstrap_user: ubuntu
+deploy_user: deploy
+
+ansible_become: true
+
+firewall_ssh_source: 192.168.56.1
+
+common_name: 42.fr
+
+base_data_dir: /data
+
+...

@@ -1,0 +1,14 @@
+---
+# Manage the server using the dedicated deploy account.
+
+- name: Deploy Cloud-1 application
+  hosts: all
+  remote_user: "{{ deploy_user }}"
+  become: true
+  roles:
+    - role: docker
+    - role: firewall
+    - role: application
+    - role: reboot_recovery
+
+...

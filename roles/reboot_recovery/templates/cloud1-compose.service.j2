@@ -1,0 +1,14 @@
+[Unit]
+Description=Start Cloud-1 Docker Compose application
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory={{ cloud1_compose_project_dir }}
+ExecStart=/usr/bin/docker compose --env-file {{ cloud1_compose_env_file }} up -d
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

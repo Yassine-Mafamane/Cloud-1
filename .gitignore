@@ -1,0 +1,7 @@
+.vagrant/
+
+**/.env
+
+*.secret
+
+.env.vault
